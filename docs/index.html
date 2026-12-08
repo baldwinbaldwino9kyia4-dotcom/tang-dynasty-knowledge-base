@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>重建大唐 · 唐朝考据知识库检索</title>
+<style>
+  :root{
+    --ink:#221c15;
+    --ink-soft:#4a4238;
+    --paper:#f6f0e2;
+    --card:#fffdf6;
+    --red:#a52a21;
+    --red-dark:#7e1f18;
+    --gold:#b98a2f;
+    --gold-soft:#e8dcc0;
+    --line:#ddd2ba;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Songti SC","STSong","SimSun",serif;
+    line-height:1.6;
+    -webkit-text-size-adjust:100%;
+  }
+  header{
+    background:var(--ink);
+    color:var(--paper);
+    padding:28px 16px 22px;
+    text-align:center;
+    border-bottom:4px solid var(--red);
+  }
+  header h1{font-size:28px;letter-spacing:.35em;text-indent:.35em;font-weight:700}
+  header h1 .accent{color:var(--gold)}
+  header p{margin-top:8px;font-size:13px;color:#cfc4a8;letter-spacing:.12em}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 14px 48px}
+  .searchbox{
+    position:sticky;top:0;background:var(--paper);padding:10px 0 8px;z-index:5;
+  }
+  #q{
+    width:100%;padding:13px 16px;font-size:17px;font-family:inherit;
+    border:2px solid var(--ink);border-radius:4px;background:var(--card);
+    color:var(--ink);outline:none;
+  }
+  #q:focus{border-color:var(--red)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+  .chip{
+    padding:5px 13px;border:1px solid var(--ink-soft);border-radius:999px;
+    background:var(--card);color:var(--ink-soft);font-size:14px;cursor:pointer;
+    font-family:inherit;
+  }
+  .chip.on{background:var(--red);border-color:var(--red-dark);color:#fff}
+  .count{font-size:13px;color:var(--ink-soft);margin:10px 2px}
+  .count b{color:var(--red)}
+  .item{
+    display:block;background:var(--card);border:1px solid var(--line);
+    border-left:4px solid var(--gold);border-radius:4px;
+    padding:14px 16px;margin-bottom:12px;text-decoration:none;color:var(--ink);
+  }
+  .item:active,.item:hover{border-left-color:var(--red)}
+  .item .vol{
+    display:inline-block;font-size:12px;color:#fff;background:var(--ink);
+    padding:1px 8px;border-radius:3px;margin-right:8px;letter-spacing:.1em;
+    vertical-align:2px;
+  }
+  .item h2{display:inline;font-size:17px;font-weight:700}
+  .item .excerpt{margin-top:7px;font-size:14px;color:var(--ink-soft)}
+  .item .heads{margin-top:8px;font-size:12px;color:#8a7c5f}
+  .item .heads span{
+    display:inline-block;background:var(--gold-soft);border-radius:3px;
+    padding:0 7px;margin:0 5px 4px 0;
+  }
+  .empty,.err{
+    text-align:center;color:var(--ink-soft);padding:36px 10px;font-size:15px;
+  }
+  footer{
+    text-align:center;font-size:12px;color:#8a7c5f;padding:0 16px 30px;
+  }
+  @media (max-width:560px){
+    header h1{font-size:22px}
+    .item h2{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>重建<span class="accent">大唐</span></h1>
+  <p>唐朝考据知识库 · 十二卷 · 84 专题 · 全文检索</p>
+</header>
+<div class="wrap">
+  <div class="searchbox">
+    <input id="q" type="search" placeholder="搜标题、章节或关键词，如：两税法 / 长安 / 幞头" autocomplete="off">
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="count" id="count"></div>
+  <div id="results"></div>
+</div>
+<footer>证据等级：A 史料实证 ／ B 学界主流推断 ／ C 存疑争议 ／ D 后世传说（仅作误解收录）<br>卷十二为后世想象祛魅层，不是历史实况。</footer>
+<script>
+"use strict";
+var REPO_BASE = "https://github.com/baldwinbaldwino9kyia4-dotcom/tang-dynasty-knowledge-base/blob/main/";
+var VOLUMES = ["卷一","卷二","卷三","卷四","卷五","卷六","卷七","卷八","卷九","卷十","卷十一","卷十二"];
+var DATA = [];
+var curVol = "";
+
+function encodePath(p){
+  return p.split("/").map(encodeURIComponent).join("/");
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function matches(item, tokens){
+  var hay = (item.title + " " + item.volume + " " +
+             (item.headings || []).join(" ") + " " +
+             (item.excerpt || "")).toLowerCase();
+  for (var i = 0; i < tokens.length; i++){
+    if (hay.indexOf(tokens[i]) === -1) return false;
+  }
+  return true;
+}
+function render(){
+  var raw = document.getElementById("q").value.trim().toLowerCase();
+  var tokens = raw ? raw.split(/\s+/) : [];
+  var list = DATA.filter(function(it){
+    if (curVol && it.volume !== curVol) return false;
+    return matches(it, tokens);
+  });
+  var box = document.getElementById("results");
+  document.getElementById("count").innerHTML =
+    "共 <b>" + list.length + "</b> 个专题" + (curVol ? " · " + esc(curVol) : "");
+  if (!list.length){
+    box.innerHTML = '<div class="empty">没有找到匹配的专题，换个关键词试试。</div>';
+    return;
+  }
+  box.innerHTML = list.map(function(it){
+    var heads = (it.headings || []).slice(0, 6).map(function(h){
+      return "<span>" + esc(h) + "</span>";
+    }).join("");
+    return '<a class="item" target="_blank" rel="noopener" href="' +
+      REPO_BASE + encodePath(it.path) + '">' +
+      '<span class="vol">' + esc(it.volume) + "</span><h2>" + esc(it.title) + "</h2>" +
+      (it.excerpt ? '<div class="excerpt">' + esc(it.excerpt) + "</div>" : "") +
+      (heads ? '<div class="heads">' + heads + "</div>" : "") +
+      "</a>";
+  }).join("");
+}
+function buildChips(){
+  var box = document.getElementById("chips");
+  var all = [{v:"", label:"全部"}].concat(VOLUMES.map(function(v){
+    return {v:v, label:v};
+  }));
+  box.innerHTML = "";
+  all.forEach(function(c){
+    var b = document.createElement("button");
+    b.className = "chip" + (curVol === c.v ? " on" : "");
+    b.textContent = c.label;
+    b.addEventListener("click", function(){
+      curVol = c.v;
+      buildChips();
+      render();
+    });
+    box.appendChild(b);
+  });
+}
+document.getElementById("q").addEventListener("input", render);
+fetch("search-index.json")
+  .then(function(r){
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.json();
+  })
+  .then(function(d){
+    DATA = d;
+    buildChips();
+    render();
+  })
+  .catch(function(){
+    document.getElementById("results").innerHTML =
+      '<div class="err">索引加载失败。请通过 GitHub Pages 或本地服务器打开本页（直接双击文件时浏览器会拦截索引读取）。</div>';
+  });
+</script>
+</body>
+</html>
